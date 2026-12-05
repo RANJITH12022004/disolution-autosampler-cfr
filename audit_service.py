@@ -90,6 +90,20 @@ def is_hidden_factory_actor(user: Optional[str], role: Optional[str]) -> bool:
     return _is_suppressed_actor(user, role)
 
 
+def _is_privileged_factory_session_text(details: Optional[str]) -> bool:
+    """True for anonymized factory session start/end/power rows that must never be stored."""
+    d = (details or "").strip().lower()
+    if not d:
+        return False
+    return (
+        "privileged factory session" in d
+        or "factory session started" in d
+        or "factory session ended" in d
+        or "unclean shutdown during factory session" in d
+    )
+
+
+
 def init(config):
     """Initialize audit service with config."""
     global _config, _storage_dir, _db_dir, _audit_db_path, _legacy_audit_log_path
@@ -445,6 +459,8 @@ def log_structured_event(
     if not _audit_db_path:
         return
     if _is_suppressed_actor(user, role):
+        return
+    if _is_privileged_factory_session_text(details):
         return
     ts = int(timestamp_ms if timestamp_ms is not None else (time.time() * 1000))
     dt_str = (date_time or "").strip() or datetime.now().strftime("%d/%m/%Y %H:%M:%S")

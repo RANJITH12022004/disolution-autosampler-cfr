@@ -105,6 +105,9 @@ def register_recipes_routes(bp, kiosk):
             tok_err, via_token = _apply_recipe_approval_verify_token(processed, remarks, kiosk)
             if tok_err:
                 return jsonify({"error": tok_err}), 401
+            conflict = kiosk._recipe_name_conflict(processed)
+            if conflict is not None:
+                return conflict
             recipe_id = data_service.save_recipe(processed)
             if audit_created:
                 audit_created(processed, recipe_id)
@@ -153,6 +156,9 @@ def register_recipes_routes(bp, kiosk):
             tok_err, via_token = _apply_recipe_approval_verify_token(processed, remarks, kiosk)
             if tok_err:
                 return jsonify({"error": tok_err}), 401
+            conflict = kiosk._recipe_name_conflict(processed, exclude_id=recipe_id)
+            if conflict is not None:
+                return conflict
             data_service.save_recipe(processed)
             if audit_edited:
                 audit_edited(before_recipe, processed, recipe_id)

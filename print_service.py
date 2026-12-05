@@ -1000,7 +1000,7 @@ def _append_validation_report_details(
             lines.extend(["", "REMARKS:", str(remarks), ""])
         else:
             lines.extend(["", "REMARKS", dash if dash else ""])
-            _append_two_column_pairs(lines, [("Remarks", _truncate_with_ellipsis(remarks, max(16, width - 20)))], width)
+            lines.append("Remarks: " + str(remarks))
             lines.append("")
 
 
@@ -1426,6 +1426,7 @@ def _format_report_text(report_data: Dict[str, Any], width: int = A4_TEXT_WIDTH)
                     "PRODUCT DETAILS",
                     f"Product: {recipe.get('productName', td.get('productName', 'N/A'))}",
                     f"Batch: {recipe.get('batchNumber', td.get('batchNumber', 'N/A'))}",
+                    f"AR No: {(recipe.get('arNumber') or td.get('arNumber') or 'N/A') or 'N/A'}",
                     f"Steps: {step_count}",
                     f"Media Vol: {media_vol}",
                     f"Media PH: {media_ph if media_ph is not None else '--'}",
@@ -1451,6 +1452,7 @@ def _format_report_text(report_data: Dict[str, Any], width: int = A4_TEXT_WIDTH)
                 [
                     ("Product Name", recipe.get("productName", td.get("productName", "N/A"))),
                     ("Batch Number", recipe.get("batchNumber", td.get("batchNumber", "N/A"))),
+                    ("AR No", (recipe.get("arNumber") or td.get("arNumber") or "N/A") or "N/A"),
                     ("Total Steps No", step_count),
                     ("Media Volume", media_vol),
                     ("Media PH", media_ph if media_ph is not None else "--"),
@@ -1731,6 +1733,7 @@ def _format_recipe_text(recipe_data: Dict[str, Any], width: int = A4_TEXT_WIDTH)
         sep_dash if thermal else "",
         f"Product: {recipe_data.get('productName', recipe_data.get('name', 'N/A'))}",
         f"Batch: {recipe_data.get('batchNumber', 'N/A')}",
+        f"AR No: {(recipe_data.get('arNumber') or 'N/A') or 'N/A'}",
         f"Unit: {recipe_data.get('unit', 'N/A')}",
         sep,
     ]

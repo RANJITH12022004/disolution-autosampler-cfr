@@ -7,7 +7,7 @@
     <meta name="viewport"
         content="width=1024, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Dissolution Tester</title>
-    <link rel="stylesheet" href="styles.css?v=107">
+    <link rel="stylesheet" href="styles.css?v=20260331profileParity">
 </head>
 
 <body>
@@ -697,7 +697,7 @@
                         <div class="members-header-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
                             <h2 class="section-title" style="margin:0;">Disabled Profile Powers</h2>
                             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                <button class="btn member-status-btn" onclick="goToPage('manage-user-groups'); if (typeof displayUserGroupsList === 'function') displayUserGroupsList({ status: 'active' });">Active Groups</button>
+                                <button class="btn member-status-btn member-status-btn-active" onclick="goToPage('manage-user-groups'); if (typeof displayUserGroupsList === 'function') displayUserGroupsList({ status: 'active' });">Active Groups</button>
                                 <button class="btn member-status-btn member-status-btn-disabled member-status-btn-current" disabled>Disabled Groups</button>
                             </div>
                         </div>
@@ -955,7 +955,7 @@
                             <div class="role-modal">
                                 <h3 class="param-config-modal-title">Enter AR Number &amp; Batch Number</h3>
                                 <div class="form-group">
-                                    <label for="load-recipe-ar-input">AR Number</label>
+                                    <label for="load-recipe-ar-input">AR Number (optional)</label>
                                     <input type="text" id="load-recipe-ar-input" class="input-field" placeholder="Enter AR number"
                                         onfocus="if(typeof openOSKForInput === 'function') openOSKForInput(this)">
                                 </div>
@@ -1114,7 +1114,7 @@
                                     </svg>
                                 </div>
                                 <h3>Reports</h3>
-                                <p>Export currently filtered report list</p>
+                                <p>Export all test, validation, and calibration reports</p>
                             </button>
                             <button id="export-audit-trails-card" class="settings-card settings-recipes" onclick="exportFromSelection('audit')" style="width: 100%;">
                                 <div class="settings-icon">
@@ -2453,34 +2453,16 @@
                                     </svg>
                                 </div>
                                 <div class="user-info-text">
-                                    <h2 id="profile-name-display">Factory</h2>
-                                    <span id="profile-role-display" class="role-badge">Factory</span>
-                                </div>
-                            </div>
-                            <div class="profile-edit-form">
-                                <div class="form-group full-width">
-                                    <label>Full Name</label>
-                                    <input type="text" id="profile-fullname" class="input-field input-readonly profile-identity-field"
-                                        placeholder="Full name" readonly disabled tabindex="-1" aria-readonly="true">
-                                </div>
-                                <div class="form-group full-width">
-                                    <label>User ID</label>
-                                    <input type="text" id="profile-userid" class="input-field input-readonly profile-identity-field"
-                                        placeholder="User ID" readonly disabled tabindex="-1" autocomplete="off" aria-readonly="true">
-                                </div>
-                                <div class="form-group full-width">
-                                    <label>Password</label>
-                                    <button type="button" class="btn btn-blue btn-block" id="profile-edit-password-btn" onclick="openProfilePasswordResetPage()">Edit Password</button>
-                                </div>
-                                <div class="form-group full-width" id="profile-register-fingerprint-wrap" style="display:none" hidden>
-                                    <label>Fingerprint</label>
-                                    <button type="button" class="btn btn-blue btn-block" id="profile-register-fingerprint-btn" onclick="openOwnBiometricEnroll()">Register Fingerprint</button>
+                                    <h2 id="profile-name-display">---</h2>
+                                    <p class="profile-username-line">User ID: <span id="profile-username-display">--</span></p>
+                                    <span id="profile-role-display" class="role-badge">---</span>
                                 </div>
                             </div>
                         </div>
                         <div class="profile-actions">
-                            <button class="btn btn-orange btn-block" onclick="goToPage('manage-members')">Manage Profiles</button>
-                            <button class="btn btn-blue btn-block" onclick="openAddMember()">Add Members</button>
+                            <button type="button" class="btn btn-blue btn-block" id="btn-profile-change-password" onclick="openProfilePasswordChange()">Change Password</button>
+                            <button type="button" class="btn btn-orange btn-block" onclick="goToPage('manage-members')">Manage Profiles</button>
+                            <button type="button" class="btn btn-blue btn-block" onclick="openAddMember()">Add Members</button>
                         </div>
                     </div>
                 </div>
@@ -3452,7 +3434,7 @@
                                     </svg>
                                 </div>
                                 <h3>Reports</h3>
-                                <p>Export currently filtered report list</p>
+                                <p>Export all test, validation, and calibration reports</p>
                             </button>
                             <button id="export-audit-trails-card" class="settings-card settings-recipes" onclick="exportFromSelection('audit')" style="width: 100%;">
                                 <div class="settings-icon">
@@ -3520,6 +3502,10 @@
                                     <tr>
                                         <th>BATCH NO</th>
                                         <td id="report-batch-number" colspan="3"></td>
+                                    </tr>
+                                    <tr>
+                                        <th>AR NO</th>
+                                        <td id="report-ar-number" colspan="3"></td>
                                     </tr>
                                     <tr>
                                         <th>REPORT/TEST START</th>
@@ -4073,41 +4059,7 @@
                 </div>
 
                 <!-- User Profile Page -->
-                <div class="page" id="page-user-profile">
-                    <div class="profile-dashboard-container">
-                        <div class="profile-dashboard-left">
-                            <div class="current-user-header">
-                                <div class="user-avatar-large">
-                                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2">
-                                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="12" cy="7" r="4"></circle>
-                                    </svg>
-                                </div>
-                                <div class="user-info-text">
-                                    <h2 id="profile-name-display">Factory</h2>
-                                    <span id="profile-role-display" class="role-badge">Factory</span>
-                                </div>
-                            </div>
-                            <div class="profile-edit-form">
-                                <div class="form-group full-width">
-                                    <label>Edit Full Name</label>
-                                    <input type="text" id="profile-fullname" class="input-field"
-                                        placeholder="Full name">
-                                </div>
-                                <div class="form-group full-width">
-                                    <label>Password</label>
-                                    <button type="button" class="btn btn-blue btn-block" id="profile-edit-password-btn" onclick="openProfilePasswordResetPage()">Edit Password</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="profile-actions">
-                            <button class="btn btn-blue btn-block" onclick="saveUserProfile()">Save</button>
-                            <button class="btn btn-orange btn-block" onclick="goToPage('manage-members')">Manage Profiles</button>
-                            <button class="btn btn-blue btn-block" onclick="openAddMember()">Add Members</button>
-                        </div>
-                    </div>
-                </div>
+                
 
                 <!-- Manage Profiles Page -->
                 <div class="page" id="page-manage-members">
@@ -4289,10 +4241,8 @@
 
                         <div class="form-group full-width" id="add-member-user-group-wrap" style="margin: 12px 0;">
                             <label for="add-member-user-group">Profile Power <span style="color:#b91c1c;">*</span></label>
-                            <select id="add-member-user-group" class="input-field" required
-                                onchange="if (typeof applySelectedUserGroupToMemberForm === 'function') applySelectedUserGroupToMemberForm()">
-                                <option value="">— Select profile power —</option>
-                            </select>
+                            <input type="hidden" id="add-member-user-group" value="" required>
+                            <div id="add-member-user-group-buttons" class="profile-power-btn-grid" role="group" aria-label="Profile powers"></div>
                         </div>
 
 <div id="add-member-permissions-panel" class="permissions-panel is-hidden">
@@ -4509,7 +4459,7 @@
     <script src="touch-scroll.js?v=1"></script>
     <script src="rbac.js?v=9"></script>
     <script src="disso_client.js?v=25"></script>
-    <script src="script.js?v=140"></script>
+    <script src="script.js?v=20260331exportAllReports"></script>
     <script src="validation_suite.js?v=2"></script>
 </body>
 

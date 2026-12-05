@@ -36,6 +36,7 @@ def generate_report(
             "name": recipe.get("name") or recipe.get("productName"),
             "productName": recipe.get("productName"),
             "batchNumber": recipe.get("batchNumber"),
+            "arNumber": recipe.get("arNumber"),
             "unit": recipe.get("unit"),
         }
     if not factory_settings:

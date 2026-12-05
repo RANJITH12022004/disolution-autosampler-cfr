@@ -48,9 +48,18 @@ select,
 :root {
     --color-primary: #007AFF;
     --color-primary-hover: #4A9FFF;
+    --color-primary-light: #4A9FFF;
+    --color-secondary: #5856D6;
     --color-success: #22c55e;
     --color-danger: #ef4444;
     --color-warning: #f59e0b;
+    --color-purple: #AF52DE;
+    --color-teal: #5AC8FA;
+    --color-pink: #FF2D55;
+    --icon-home: #4ade80;
+    --icon-validate: #facc15;
+    --icon-reports: #c084fc;
+    --icon-settings: #fb923c;
     --icon-profile: #60a5fa;
     --icon-logout: #f87171;
     --bg-primary: #0f1419;
@@ -58,11 +67,13 @@ select,
     --bg-tertiary: #1c242d;
     --bg-elevated: #252d38;
     --bg-card: rgba(28, 34, 43, 0.95);
+    --bg-grouped: #1c242d;
     --glass-bg: rgba(21, 27, 35, 0.85);
     --glass-border: rgba(255, 255, 255, 0.08);
     --text-primary: #f1f5f9;
     --text-secondary: rgba(226, 232, 240, 0.7);
     --text-muted: rgba(148, 163, 184, 0.9);
+    --text-tertiary: rgba(148, 163, 184, 0.9);
     --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
     --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.45);
     --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
@@ -77,6 +88,7 @@ select,
     --radius-md: 14px;
     --radius-lg: 18px;
     --radius-xl: 22px;
+    --radius-full: 9999px;
     --transition-fast: 0.2s ease;
     --transition-normal: 0.25s ease;
     --transition-smooth: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
@@ -4993,6 +5005,18 @@ body.factory-session .settings-grid-container .settings-reset {
     align-items: flex-start;
     justify-content: flex-start;
     height: 100%;
+}
+
+
+.profile-username-line {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.profile-username-line span {
+    color: var(--text-primary);
+    font-weight: 600;
 }
 
 .profile-dashboard-container {
@@ -11970,4 +11994,54 @@ body.keyboard-open {
 }
 .permission-card.is-locked {
     cursor: default;
+}
+
+/* Profile power picker (Add Member) — large tappable buttons */
+.profile-power-btn-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.profile-power-btn {
+    min-height: 48px;
+    min-width: 140px;
+    padding: 12px 18px;
+    border-radius: 12px;
+    border: 2px solid rgba(148, 163, 184, 0.55);
+    background: #e2e8f0;
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.profile-power-btn:hover {
+    border-color: #3b82f6;
+    background: #dbeafe;
+}
+
+.profile-power-btn.is-selected {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+.profile-power-btn:active {
+    transform: scale(0.98);
+}
+
+.profile-power-empty {
+    padding: 8px 2px;
+    color: #64748b;
+    font-size: 14px;
+}
+
+/* Ensure non-current Active Groups/Accounts status buttons stay readable */
+.member-status-btn.member-status-btn-active {
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+    color: #ffffff;
 }

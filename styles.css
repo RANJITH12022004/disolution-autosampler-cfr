@@ -4535,16 +4535,16 @@ body.factory-session .settings-grid-container .settings-reset {
 }
 
 .report-a4-paper {
-    width: 100%;
-    max-width: 210mm;
+    width: fit-content;
+    max-width: min(100%, 220mm);
     min-height: 297mm;
-    margin: 0 auto;
+    margin: 24px auto;
     background: #ffffff;
     color: #000000;
     border: 1px solid #cbd5e1;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     box-sizing: border-box;
-    padding: 10mm 8mm;
+    padding: 14mm 12mm;
     overflow: auto;
 }
 
@@ -7910,16 +7910,16 @@ input[type="number"] {
 }
 
 .report-a4-paper {
-    width: 100%;
-    max-width: 210mm;
+    width: fit-content;
+    max-width: min(100%, 220mm);
     min-height: 297mm;
-    margin: 0 auto;
+    margin: 24px auto;
     background: #ffffff;
     color: #000000;
     border: 1px solid #cbd5e1;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     box-sizing: border-box;
-    padding: 10mm 8mm;
+    padding: 14mm 12mm;
     overflow: auto;
 }
 

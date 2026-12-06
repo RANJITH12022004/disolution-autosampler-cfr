@@ -379,16 +379,68 @@ def _apply_power_loss_abort_to_report(report: dict) -> dict:
 
 
 def _audit_power_loss_aborted_report(report: dict) -> None:
-    """Audit row for a report saved as power-loss aborted and pending approval."""
+    """Hardness-parity: Power interruption + Report aborted (power loss)."""
     rid = report.get("id")
     if rid is None:
         return
     ctx = _format_report_audit_details(int(rid), report)
-    pl_detail = "{} | unclean shutdown | remarks: {} | awaiting approval".format(
-        ctx,
-        POWER_INTERRUPTION_REMARKS,
+    td = report.get("testData") if isinstance(report.get("testData"), dict) else {}
+    duration = td.get("durationSeconds")
+    if duration is None:
+        duration = report.get("durationSeconds")
+    try:
+        duration_i = int(duration) if duration is not None else None
+    except (TypeError, ValueError):
+        duration_i = None
+    if duration_i is not None:
+        h, rem = divmod(max(0, duration_i), 3600)
+        m, s = divmod(rem, 60)
+        dur_txt = "{:02d}:{:02d}:{:02d}".format(h, m, s)
+    else:
+        dur_txt = "--"
+    start_txt = td.get("testStartTime") or report.get("testStartTime") or "--"
+    end_txt = td.get("testEndTime") or report.get("testEndTime") or "--"
+    pl_detail = (
+        "Power interruption report saved | {} | duration: {} | "
+        "start: {} | end: {} | unclean shutdown | status: aborted | remarks: {} | "
+        "approved by System (power interruption)"
+    ).format(ctx, dur_txt, start_txt, end_txt, POWER_INTERRUPTION_REMARKS)
+    _audit("--", "--", "Power interruption", pl_detail)
+    _audit("--", "--", "Report aborted (power loss)", pl_detail)
+
+
+def _audit_power_interruption_logout(user_info: dict, request_source: str = "system/startup") -> None:
+    """Hardness-parity: user logged out due to power interruption."""
+    user_info = user_info if isinstance(user_info, dict) else {}
+    un = (user_info.get("username") or user_info.get("name") or "").strip()
+    role = (user_info.get("role") or "").strip()
+    audit_time = _audit_time_fields()
+    if audit_service.is_hidden_factory_actor(un, role):
+        return
+    if un:
+        details = "User logged out due to {}: {}".format(POWER_INTERRUPTION_REMARKS, un)
+        actor_user, actor_role = un, (role or "--")
+        if audit_service.is_hidden_factory_actor(actor_user, actor_role):
+            actor_user, actor_role = "--", "--"
+    else:
+        details = "User logged out due to {}".format(POWER_INTERRUPTION_REMARKS)
+        actor_user, actor_role = "--", "--"
+    audit_service.log_structured_event(
+        user=actor_user,
+        role=actor_role,
+        action="Power interruption logout",
+        outcome="success",
+        entity_type="session",
+        entity_name="logout",
+        details=details,
+        event_type="compliance",
+        reason=POWER_INTERRUPTION_REMARKS,
+        target_user=un or None,
+        extra={"lastKnownRole": role} if role else None,
+        request_source=request_source,
+        timestamp_ms=audit_time.get("timestamp_ms"),
+        date_time=audit_time.get("date_time"),
     )
-    _audit(None, None, "Report aborted (power loss)", pl_detail)
 
 
 def _abort_pending_reports_after_power_loss(session_username):
@@ -507,30 +559,10 @@ def _startup_session_power_audit():
         if unclean_session and not pending.get("powerAuditLogged"):
             un = (pending.get("username") or "").strip()
             role = (pending.get("role") or "").strip()
-            audit_time = _audit_time_fields()
-            if audit_service.is_hidden_factory_actor(un, role):
-                # Factory privileged sessions must never appear in audit trails.
-                pi_details = None
-            elif un:
-                pi_details = "Unclean shutdown while {} was logged in".format(un)
-            else:
-                pi_details = "Unclean shutdown during active session"
-            if pi_details is not None:
-                audit_service.log_structured_event(
-                    user="--",
-                    role="--",
-                    action="Power interruption logout",
-                    outcome="success",
-                    entity_type="session",
-                    entity_name="power",
-                    details=pi_details,
-                    event_type="compliance",
-                    target_user=un,
-                    extra={"lastKnownRole": role} if role else None,
-                    request_source="system/startup",
-                    timestamp_ms=audit_time.get("timestamp_ms"),
-                    date_time=audit_time.get("date_time"),
-                )
+            try:
+                _audit_power_interruption_logout({"username": un, "role": role, "name": un})
+            except Exception:
+                app.logger.exception("Power interruption logout audit failed")
             pending = dict(pending)
             pending["powerAuditLogged"] = True
             data_service.write_session_power_audit_pending(pending)
@@ -1240,6 +1272,52 @@ def _payload_has_protected_feature_overrides(member_data):
     return False
 
 
+
+def _stamp_recipe_creator(processed):
+    """Immutable creator stamp for SoD (do not overwrite once set)."""
+    if _norm_username(processed.get("createdByUsername")):
+        return
+    cur = data_service.get_current_user() or {}
+    display_name = (request.headers.get("X-User-Name") or "").strip() or (
+        request.headers.get("X-User-Username") or ""
+    ).strip() or (cur.get("name") or "").strip() or (cur.get("username") or "").strip() or ""
+    username_raw = (
+        (request.headers.get("X-User-Username") or "").strip()
+        or (cur.get("username") or "").strip()
+        or (cur.get("name") or "").strip()
+        or display_name
+    )
+    username_key = _norm_username(username_raw)
+    if not username_key:
+        return
+    processed["createdByUsername"] = username_key
+    processed["createdBy"] = display_name or username_key
+
+
+def _recipe_verifier_is_current_operator(verified):
+    """True when verifier is the currently logged-in session user (legacy SoD fallback)."""
+    cur = data_service.get_current_user() or {}
+    operator_username = _norm_username(cur.get("username") or cur.get("name"))
+    verifier_username = _norm_username((verified or {}).get("username"))
+    return bool(operator_username and verifier_username and operator_username == verifier_username)
+
+
+def _recipe_verifier_is_creator(processed, verified):
+    """True when verifier matches the stamped recipe creator."""
+    creator = _norm_username((processed or {}).get("createdByUsername"))
+    verifier_username = _norm_username((verified or {}).get("username"))
+    return bool(creator and verifier_username and creator == verifier_username)
+
+
+def _recipe_self_approval_blocked(processed, verified):
+    """Creator stamp SoD; legacy unstamped recipes fall back to session!=verifier."""
+    if _recipe_verifier_is_creator(processed, verified):
+        return True
+    if not _norm_username((processed or {}).get("createdByUsername")):
+        return _recipe_verifier_is_current_operator(verified)
+    return False
+
+
 def _apply_recipe_approval_for_session_creator(processed):
     """Factory saves: approve immediately (no QA/Admin verification). Others: pending."""
     if _effective_request_role() != "factory":
@@ -1251,6 +1329,7 @@ def _apply_recipe_approval_for_session_creator(processed):
             "recipeApprovedByUsername",
         ):
             processed.pop(k, None)
+        _stamp_recipe_creator(processed)
         return
     cur = data_service.get_current_user() or {}
     display_name = (request.headers.get("X-User-Name") or "").strip() or (
@@ -1269,6 +1348,7 @@ def _apply_recipe_approval_for_session_creator(processed):
     processed["recipeApprovedBy"] = by_line
     processed["recipeApprovedByUsername"] = username_key
     processed["recipeApprovalRemarks"] = ""
+    _stamp_recipe_creator(processed)
 
 
 def _apply_recipe_approval_verify_token(processed, remarks=""):
@@ -1284,6 +1364,14 @@ def _apply_recipe_approval_verify_token(processed, remarks=""):
     verified, verify_err = _consume_approval_verify_token("recipe")
     if verify_err:
         return verify_err, False
+    if _recipe_self_approval_blocked(processed, verified):
+        _audit_self_approval_rejected(
+            "recipe",
+            verified,
+            entity_type="recipe",
+            entity_name=(processed.get("productName") or processed.get("name") or ""),
+        )
+        return "The recipe creator cannot approve their own recipe.", False
     verified_name = (verified.get("name") or verified.get("username") or "—").strip()
     verified_role = (verified.get("role") or "").strip()
     verified_username = _norm_username(verified.get("username"))
@@ -1730,6 +1818,15 @@ def approve_recipe(recipe_id):
         if not recipe:
             return jsonify({"ok": False, "error": "Recipe not found"}), 404
         verified_username = _norm_username(verified.get("username"))
+        if _recipe_self_approval_blocked(recipe, verified):
+            _audit_self_approval_rejected(
+                "recipe",
+                verified,
+                entity_type="recipe",
+                entity_id=recipe_id,
+                entity_name=(recipe.get("productName") or recipe.get("name") or ""),
+            )
+            return jsonify({"ok": False, "error": "The recipe creator cannot approve their own recipe."}), 403
         st = recipe.get("recipeApprovalStatus")
         if st == "approved":
             existing_approver = _norm_username(recipe.get("recipeApprovedByUsername"))
@@ -2409,6 +2506,59 @@ def unlock_member_route(member_id):
         return jsonify({"error": str(e)}), 400
     except Exception as e:
         app.logger.exception("Error unlocking member")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/data/members/<int:member_id>/reset-password", methods=["POST"])
+def reset_member_password_route(member_id):
+    """Admin unlock/enable follow-up: set a temporary password; user must change it on next login."""
+    try:
+        gate = _require_any_session_internal(
+            ["user-unlock", "user-manage", "user-enable"],
+            "Forbidden. Password reset requires unlock, enable, or profile management permission.",
+        )
+        if gate:
+            return gate
+        before_member = data_service.get_member(member_id)
+        if not before_member:
+            return jsonify({"error": "Member not found"}), 404
+        payload = request.get_json(force=True, silent=True) or {}
+        new_pwd = str(payload.get("password") or payload.get("newPassword") or "").strip()
+        confirm = str(payload.get("confirmPassword") or "").strip()
+        if not new_pwd:
+            return jsonify({"error": "New password is required."}), 400
+        if confirm and confirm != new_pwd:
+            return jsonify({"error": "Password and Confirm Password do not match."}), 400
+        pwd_err = _password_strength_error(new_pwd)
+        if pwd_err:
+            return jsonify({"error": pwd_err}), 400
+        updated = data_service.apply_admin_temporary_password(member_id, new_pwd)
+        uname = updated.get("username") or updated.get("name") or ""
+        cur = data_service.get_current_user() or {}
+        actor_name = (cur.get("username") or cur.get("name") or "").strip() or "--"
+        detail = "Temporary password set for {} by {} (user must change on next login)".format(uname, actor_name)
+        try:
+            _audit_event(
+                action="Password reset",
+                outcome="success",
+                entity_type="member",
+                entity_id=member_id,
+                entity_name=uname,
+                details=detail,
+                target_user=uname,
+                before=data_service.sanitize_member_for_client(before_member) if before_member else None,
+                after=data_service.sanitize_member_for_client(updated) or updated,
+            )
+        except Exception:
+            app.logger.exception("audit temp password reset failed")
+        safe = data_service.sanitize_member_for_client(updated) or dict(updated)
+        if isinstance(safe, dict):
+            safe.pop("password", None)
+        return jsonify({"success": True, "member": safe, "mustChangePassword": True}), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        app.logger.exception("Error resetting member password")
         return jsonify({"error": str(e)}), 500
 
 

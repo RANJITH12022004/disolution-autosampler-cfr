@@ -2985,6 +2985,50 @@ function submitExpiredPasswordReset() {
     });
 }
 
+
+function usernameAlreadyTaken(username, excludeMemberId) {
+    var key = String(username || '').trim().toLowerCase();
+    if (!key) return false;
+    var members = Array.isArray(membersCache) ? membersCache : [];
+    var excl = (excludeMemberId == null || excludeMemberId === '') ? null : Number(excludeMemberId);
+    for (var i = 0; i < members.length; i++) {
+        var m = members[i];
+        if (!m) continue;
+        if (excl != null && !isNaN(excl) && Number(m.id) === excl) continue;
+        if (String(m.username || '').trim().toLowerCase() === key) return true;
+    }
+    return false;
+}
+
+function rejectIfUsernameTaken(username, title, excludeMemberId) {
+    title = title || 'Add Member';
+    if (!usernameAlreadyTaken(username, excludeMemberId)) return Promise.resolve(false);
+    var msg = 'Username already exists.';
+    if (typeof showModalCompat === 'function') return showModalCompat(msg, title).then(function () { return true; });
+    if (typeof showAppModal === 'function') return showAppModal(msg, title).then(function () { return true; });
+    if (typeof kioskAlert === 'function') kioskAlert(msg);
+    else alert(msg);
+    return Promise.resolve(true);
+}
+
+function refreshMembersCacheThenCheckUsername(username, title, excludeMemberId) {
+    title = title || 'Add Member';
+    var base = (typeof API_BASE !== 'undefined' ? API_BASE : '');
+    var req = (typeof apiRequest === 'function')
+        ? apiRequest(base + '/api/data/members')
+        : Promise.resolve(null);
+    return Promise.resolve(req).then(function (data) {
+        if (data && Array.isArray(data.members)) {
+            membersCache = data.members;
+            if (typeof window !== 'undefined') window.membersCache = data.members;
+        }
+        return rejectIfUsernameTaken(username, title, excludeMemberId);
+    }).catch(function () {
+        // Fall back to in-memory cache if refresh fails.
+        return rejectIfUsernameTaken(username, title, excludeMemberId);
+    });
+}
+
 function getStrongPasswordError(password) {
     var pwd = String(password || '');
     if (
@@ -3644,6 +3688,29 @@ function goBack() {
         goToPage('reports');
     } else if (pageId === 'page-quick-test') {
         goToPage('home');
+    } else if (pageId === 'page-password-expired-reset') {
+        if (window._passwordResetScreenMode === 'profile') {
+            window._passwordResetScreenMode = '';
+            window._mandatoryPasswordResetPending = false;
+            goToPage('user-profile');
+            return;
+        }
+        if (window._passwordResetScreenMode === 'admin-unlock') {
+            if (typeof cancelAdminUnlockPasswordReset === 'function') {
+                cancelAdminUnlockPasswordReset();
+            } else {
+                window._passwordResetScreenMode = '';
+                window._adminUnlockMemberId = null;
+                goToPage('manage-members');
+            }
+            return;
+        }
+        if (typeof showAppModal === 'function') {
+            showAppModal('Please reset your password before leaving this screen.', 'Reset Password');
+        } else if (typeof kioskAlert === 'function') {
+            kioskAlert('Please reset your password before leaving this screen.');
+        }
+        return;
     } else if (pageId === 'page-settings' || pageId === 'page-reports' || pageId === 'page-user-profile') {
         goToPage('home');
     } else {
@@ -4145,6 +4212,25 @@ function enrollMemberBiometric() {
     var enableUserEnroll = enableDraftEnroll ? String(enableDraftEnroll.username || '').trim() : '';
     var captureOpts = { draftEnroll: useDraftEnroll, enableFlow: enableFlow };
     var ensureMember = Promise.resolve(null);
+    // TTA51_PRE_ENROLL_CREDENTIAL_GUARD
+    if (hasCreateDraft) {
+        var _draftG = window._pendingNewMemberDraft || (typeof _pendingNewMemberDraft !== 'undefined' ? _pendingNewMemberDraft : null);
+        if (_draftG) {
+            if (typeof getStrongPasswordError === 'function') {
+                var _pe = getStrongPasswordError(String(_draftG.password || ''));
+                if (_pe) {
+                    if (typeof showAppModal === 'function') showAppModal(_pe, 'Add Member');
+                    else if (typeof showModalCompat === 'function') showModalCompat(_pe, 'Add Member');
+                    if (typeof goToPage === 'function') goToPage('add-member');
+                    return;
+                }
+            }
+            ensureMember = (typeof refreshMembersCacheThenCheckUsername === 'function')
+                ? refreshMembersCacheThenCheckUsername(String(_draftG.username || username || ''), 'Add Member')
+                    .then(function (taken) { if (taken) { if (typeof goToPage === 'function') goToPage('add-member'); return Promise.reject({ code: 'username-taken', message: 'username-taken' }); } })
+                : Promise.resolve(null);
+        }
+    }
 
     showBiometricEnrollUi({
         enrollMode: true,
@@ -4247,6 +4333,7 @@ function enrollMemberBiometric() {
             goToPage(enrolledDest);
         });
     }).catch(function (err) {
+        if (err && (err.code === 'username-taken' || err.message === 'username-taken')) return;
         if (_biometricEnrollCancelled) return;
         hideBiometricProgressOverlay();
         showAppModal(
@@ -10539,49 +10626,54 @@ function saveNewMember() {
         return;
     }
 
-    var allowList = (_addMemberFeatureOverrides && _addMemberFeatureOverrides.allow) ? _addMemberFeatureOverrides.allow.slice() : [];
-    if (allowList.length < 1) {
-        showAppModal('Select at least one user functionality to continue.', 'Add Member');
-        return;
-    }
-    if (!sessionCanAssignFeatureOverrides()) {
-        showAppModal('You do not have permission to assign permission cards.', 'Add Member');
-        return;
-    }
+    refreshMembersCacheThenCheckUsername(username, 'Add Member').then(function (taken) {
+        if (taken) return;
 
-    var payload = {
-        name: fullName,
-        username: username,
-        role: role,
-        password: password,
-        featureOverrides: { allow: allowList, deny: [] }
-    };
 
-    apiRequest(API_BASE + '/api/data/members', {
-        method: 'POST',
-        body: payload
-    }).then(function (data) {
-        if (data && data.id) {
-            _addMemberLastSavedId = data.id;
-            var savedMember = (data && data.member) ? data.member : {
-                id: data.id, name: fullName, username: username, role: role
-            };
-            _clearAddMemberForm();
-            var savedUsername = savedMember.username || username;
-            if (biometricEnabledSetting && _canAdminEnrollMember(savedUsername)) {
-                window._biometricReturnPage = 'manage-members';
-                _populateMemberBiometricSummary(savedMember);
-                goToPage('member-biometric');
-            } else {
-                showAppModal('Member saved successfully.', 'Add Member');
-                loadMembersAndRender();
-                goToPage('manage-members');
+            var allowList = (_addMemberFeatureOverrides && _addMemberFeatureOverrides.allow) ? _addMemberFeatureOverrides.allow.slice() : [];
+            if (allowList.length < 1) {
+                showAppModal('Select at least one user functionality to continue.', 'Add Member');
+                return;
             }
-        } else {
-            showAppModal((data && data.error) || 'Failed to save member.', 'Add Member');
-        }
-    }).catch(function (err) {
-        showAppModal('Failed to save member: ' + (err && err.message ? err.message : 'Network error'), 'Add Member');
+            if (!sessionCanAssignFeatureOverrides()) {
+                showAppModal('You do not have permission to assign permission cards.', 'Add Member');
+                return;
+            }
+
+            var payload = {
+                name: fullName,
+                username: username,
+                role: role,
+                password: password,
+                featureOverrides: { allow: allowList, deny: [] }
+            };
+
+            apiRequest(API_BASE + '/api/data/members', {
+                method: 'POST',
+                body: payload
+            }).then(function (data) {
+                if (data && data.id) {
+                    _addMemberLastSavedId = data.id;
+                    var savedMember = (data && data.member) ? data.member : {
+                        id: data.id, name: fullName, username: username, role: role
+                    };
+                    _clearAddMemberForm();
+                    var savedUsername = savedMember.username || username;
+                    if (biometricEnabledSetting && _canAdminEnrollMember(savedUsername)) {
+                        window._biometricReturnPage = 'manage-members';
+                        _populateMemberBiometricSummary(savedMember);
+                        goToPage('member-biometric');
+                    } else {
+                        showAppModal('Member saved successfully.', 'Add Member');
+                        loadMembersAndRender();
+                        goToPage('manage-members');
+                    }
+                } else {
+                    showAppModal((data && data.error) || 'Failed to save member.', 'Add Member');
+                }
+            }).catch(function (err) {
+                showAppModal('Failed to save member: ' + (err && err.message ? err.message : 'Network error'), 'Add Member');
+            });
     });
 }
 
